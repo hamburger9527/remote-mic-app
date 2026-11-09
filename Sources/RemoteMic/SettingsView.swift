@@ -1962,7 +1962,8 @@ struct SettingsView: View {
                     voiceTitle: localization.text("chromecast.mapping.voice.title"),
                     voiceFixed: localization.text("chromecast.mapping.voice.fixed"),
                     voiceDetail: localization.text("chromecast.mapping.voice.detail"),
-                    missingPhoto: localization.text("chromecast.mapping.photo.missing")
+                    missingPhoto: localization.text("chromecast.mapping.photo.missing"),
+                    holdTitle: localization.text("button_mapping.hold.entry")
                 ),
                 buttonTitle: { controlID in
                     chromecastButton(for: controlID)?.displayName(using: localization)
@@ -1976,18 +1977,6 @@ struct SettingsView: View {
                     guard let button = chromecastButton(for: controlID),
                           let trigger = ButtonTrigger(rawValue: triggerID)
                     else { return localization.text("action.disabled") }
-                    // 系统占用键（left/right/select）不在本 App 的映射范围内：单击槽位展示该键
-                    // 在系统侧的实际行为，其余槽位无动作。行为由 macOS 配件服务（BT-AACP）产生，
-                    // 详见 Testing/ChromecastVoicePitfalls.md。
-                    if let control = ChromecastRemoteControl(rawValue: controlID),
-                       ChromecastRemoteControl.isSystemManaged(
-                           control,
-                           allowSystemReservedKeys: settings.chromecastAllowSystemReservedKeys,
-                           exceptions: settings.chromecastSystemReservedExceptions
-                       ) {
-                        guard trigger == .singleClick else { return "—" }
-                        return localization.text("chromecast.mapping.system.\(controlID)")
-                    }
                     return mappingActionSummary(for: button, trigger: trigger)
                 },
                 holdSummary: { controlID in
@@ -2833,14 +2822,7 @@ struct SettingsView: View {
                         .id("mapping-page-top")
                         .background {
                             // 只读取滚动偏移，用来决定工具行下边缘是否显示阴影。
-                            GeometryReader { geometry in
-                                let offset = geometry.frame(in: .named("mapping-scroll")).minY
-                                Color.clear
-                                    .onAppear { mappingContentIsScrolled = offset < -0.5 }
-                                    .onChange(of: offset) { value in
-                                        mappingContentIsScrolled = value < -0.5
-                                    }
-                            }
+                            MappingScrollOffsetTracker(isScrolled: $mappingContentIsScrolled)
                         }
                     }
                     .coordinateSpace(name: "mapping-scroll")
@@ -3654,19 +3636,31 @@ struct SettingsView: View {
         }
     }
 
-    /// 胶囊筛选行：始终单行，放不下时左右滚动。
+    /// 胶囊筛选行：始终单行。
+    ///
+    /// 先按设计尺寸直接排，放不下才退化成横向滚动。默认不用 ScrollView 的原因是：
+    /// 这一行挂在按键页的竖向滚动区里，横向 ScrollView 会吃掉落在它上面的竖向滚轮事件，
+    /// 页面就再也滚不回顶部了；这里顺带也是 `proxy.scrollTo` 的锚点，
+    /// 让锚点落在普通行上而不是一个滚动视图上。
     private var mappingActionFilterControl: some View {
         let filters = MappingActionFilter.visibleCases(
             macroFeatureVisible: macroFeature.isFeatureVisible
         )
-        return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                ForEach(filters) { filter in
-                    mappingFilterButton(filter)
-                }
+        let row = HStack(spacing: 6) {
+            ForEach(filters) { filter in
+                mappingFilterButton(filter)
             }
-            .padding(.horizontal, 2)
-            .padding(.vertical, 1)
+        }
+        return ViewThatFits(in: .horizontal) {
+            row
+                .fixedSize(horizontal: true, vertical: false)
+                .padding(.horizontal, 2)
+                .padding(.vertical, 1)
+            ScrollView(.horizontal, showsIndicators: false) {
+                row
+                    .padding(.horizontal, 2)
+                    .padding(.vertical, 1)
+            }
         }
         .frame(height: 32)
     }
@@ -7589,6 +7583,39 @@ private struct CompatibilityButtonStyleModifier: ViewModifier {
                 content.buttonStyle(.bordered)
             case .prominent:
                 content.buttonStyle(.borderedProminent)
+            }
+        }
+    }
+}
+
+/// 按键页只关心「内容是否已经滚离顶部」，用来决定工具行下边缘要不要投影。
+///
+/// 这里绝不能用「每一像素的偏移都写回 @State」的写法：按键页内容重（14 张按键卡 +
+/// 画布 + 面板），滚动时每帧一次 `@State` 写入会把整页重排一遍，滚轮事件被丢掉，
+/// 表现出来就是滚下去之后再也滑不回顶部。
+/// macOS 15 起交给 `onScrollGeometryChange`（由 ScrollView 自己合并更新），
+/// 更早的系统退回 GeometryReader，但同样只在「是否滚离顶部」翻转时才写状态。
+private struct MappingScrollOffsetTracker: View {
+    @Binding var isScrolled: Bool
+
+    var body: some View {
+        if #available(macOS 15.0, *) {
+            Color.clear
+                .onScrollGeometryChange(for: Bool.self) { geometry in
+                    geometry.contentOffset.y > 0.5
+                } action: { _, scrolled in
+                    guard isScrolled != scrolled else { return }
+                    isScrolled = scrolled
+                }
+        } else {
+            GeometryReader { geometry in
+                let offset = geometry.frame(in: .named("mapping-scroll")).minY
+                Color.clear
+                    .onAppear { isScrolled = offset < -0.5 }
+                    .onChange(of: offset < -0.5) { scrolled in
+                        guard isScrolled != scrolled else { return }
+                        isScrolled = scrolled
+                    }
             }
         }
     }
