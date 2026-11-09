@@ -45,6 +45,9 @@ struct OnboardingFlowTests {
     }
     #endif
 
+    // 这两条断言的正是「编入谷歌遥控器包时**隐藏**它」那个分支（`OnboardingFlow.swift:557-561`），
+    // 所以只能在未编入时跑。开着包跑它们必然失败——那不是回归，是场景不存在。
+    #if !SAYALL_CHROMECAST_ENABLED
     @Test func onboardingSourceVisibilityHidesChromecastButKeepsOtherSources() {
         let visible = OnboardingControlSourceVisibilityPolicy.visibleSources(
             OnboardingControlSource.allCases
@@ -55,6 +58,7 @@ struct OnboardingFlowTests {
         #expect(visible.contains(.webRemote))
         #expect(visible.contains(.unselected))
     }
+    #endif
 
     @Test func onboardingRightPaneAndSourceScrollerUseTheApprovedLayoutRules() throws {
         let root = URL(fileURLWithPath: #filePath)
@@ -144,6 +148,7 @@ struct OnboardingFlowTests {
         }
     }
 
+    #if !SAYALL_CHROMECAST_ENABLED
     @Test @MainActor func hiddenChromecastSelectionReturnsToTheSourcePage() throws {
         let fixture = try OnboardingOffscreenFixture(
             step: .remoteAvailability,
@@ -154,6 +159,7 @@ struct OnboardingFlowTests {
         #expect(fixture.settings.onboardingControlSource == .unselected)
         #expect(fixture.probe.actions["control-source.chromecast_remote"] == nil)
     }
+    #endif
 
     @Test @MainActor func missingSiriRemotePackageRemovesCardsAndRepairsSavedSelection() throws {
         let fixture = try OnboardingOffscreenFixture(
