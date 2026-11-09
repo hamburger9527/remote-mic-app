@@ -947,9 +947,6 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     private var connectedChromecastProfileIDs = Set<UUID>()
     /// 当前按下的 Chromecast 按键（画布控制 ID）。
     private var chromecastPressedControls = Set<String>()
-    private var chromecastButtonGestureRecognizer = RemoteButtonGestureRecognizer()
-    private var chromecastDoubleClickTimers: [RemoteButton: DispatchSourceTimer] = [:]
-    private var chromecastLongPressTimers: [RemoteButton: DispatchSourceTimer] = [:]
     private var buttonGestureLearner = RemoteButtonGestureLearner()
     private var buttonGestureLearningProfileID: UUID?
     private var buttonGestureLearningOperationID: String?
@@ -7487,11 +7484,6 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         appleRemoteGestureRecognizers.removeAll()
         appleRemoteRepeatTimers.values.forEach { $0.cancel() }
         appleRemoteRepeatTimers.removeAll()
-        chromecastDoubleClickTimers.values.forEach { $0.cancel() }
-        chromecastDoubleClickTimers.removeAll()
-        chromecastLongPressTimers.values.forEach { $0.cancel() }
-        chromecastLongPressTimers.removeAll()
-        chromecastButtonGestureRecognizer.reset()
         if appleRemoteAppSwitcherSession.isActive {
             finishAppleRemoteAppSwitcher(reason: "common_phrases_opened", confirmed: false)
         }
@@ -9477,16 +9469,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         if let chromecastProfileID {
             cancelConfiguredButtonInteractions(source: "chromecast:\(chromecastProfileID.uuidString)", reason: reason)
         }
-        guard !chromecastPressedControls.isEmpty
-            || !chromecastDoubleClickTimers.isEmpty
-            || !chromecastLongPressTimers.isEmpty
-        else { return }
+        guard !chromecastPressedControls.isEmpty else { return }
         chromecastPressedControls.removeAll()
-        chromecastDoubleClickTimers.values.forEach { $0.cancel() }
-        chromecastDoubleClickTimers.removeAll()
-        chromecastLongPressTimers.values.forEach { $0.cancel() }
-        chromecastLongPressTimers.removeAll()
-        chromecastButtonGestureRecognizer.reset()
         activeChromecastControlIDs = []
         AppLogger.shared.write(
             "CHROMECAST CONTROL phase=completed result=state_reset reason=\(reason)"
@@ -9524,65 +9508,6 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 self?.performChromecastConfiguredAction(for: button, trigger: trigger,
                     profileID: profileID, captured: configured) ?? false
             }
-    }
-
-    private func processChromecastGestureCommands(
-        _ commands: [RemoteButtonGestureRecognizer.Command],
-        profileID: UUID
-    ) -> Bool {
-        for command in commands {
-            switch command {
-            case let .scheduleDoubleClickTimeout(button):
-                scheduleChromecastDoubleClickTimeout(for: button, profileID: profileID)
-            case let .cancelDoubleClickTimeout(button):
-                chromecastDoubleClickTimers.removeValue(forKey: button)?.cancel()
-            case let .scheduleLongPressTimeout(button):
-                scheduleChromecastLongPressTimeout(for: button, profileID: profileID)
-            case let .cancelLongPressTimeout(button):
-                chromecastLongPressTimers.removeValue(forKey: button)?.cancel()
-            case let .trigger(button, trigger):
-                guard performChromecastConfiguredAction(
-                    for: button,
-                    trigger: trigger,
-                    profileID: profileID
-                ) else { return false }
-            }
-        }
-        return true
-    }
-
-    private func scheduleChromecastDoubleClickTimeout(
-        for button: RemoteButton,
-        profileID: UUID
-    ) {
-        chromecastDoubleClickTimers.removeValue(forKey: button)?.cancel()
-        let timer = DispatchSource.makeTimerSource(queue: .main)
-        timer.schedule(deadline: .now() + .milliseconds(300))
-        timer.setEventHandler { [weak self] in
-            guard let self else { return }
-            chromecastDoubleClickTimers.removeValue(forKey: button)
-            let commands = chromecastButtonGestureRecognizer.doubleClickTimedOut(button)
-            _ = processChromecastGestureCommands(commands, profileID: profileID)
-        }
-        chromecastDoubleClickTimers[button] = timer
-        timer.resume()
-    }
-
-    private func scheduleChromecastLongPressTimeout(
-        for button: RemoteButton,
-        profileID: UUID
-    ) {
-        chromecastLongPressTimers.removeValue(forKey: button)?.cancel()
-        let timer = DispatchSource.makeTimerSource(queue: .main)
-        timer.schedule(deadline: .now() + .milliseconds(550))
-        timer.setEventHandler { [weak self] in
-            guard let self else { return }
-            chromecastLongPressTimers.removeValue(forKey: button)
-            let commands = chromecastButtonGestureRecognizer.longPressTimedOut(button)
-            _ = processChromecastGestureCommands(commands, profileID: profileID)
-        }
-        chromecastLongPressTimers[button] = timer
-        timer.resume()
     }
 
     private func performChromecastConfiguredAction(
