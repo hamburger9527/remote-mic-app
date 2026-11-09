@@ -65,6 +65,10 @@ final class RemoteNativeKeyMapper {
     }
 
     /// Re-enumerate for each device activation; never reuse a global readiness bit.
+    ///
+    /// 已知行为：`sources` 只增不减——恢复记录里的旧条目会被 `formUnion` 并回来（见 init）。
+    /// 因此**从 `mappings` 或调用方删条目时，必须显式 `restore()`**，否则那个 service
+    /// 会一直停在「改过」的状态，直到下次重启或手动还原。
     @discardableResult
     func prepare(additionalSources: [UInt64] = []) -> Bool {
         isPrepared = false

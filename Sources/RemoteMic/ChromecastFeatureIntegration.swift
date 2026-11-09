@@ -155,8 +155,9 @@ enum ChromecastRemoteControl: String, CaseIterable, Equatable {
     /// 画布用的控制 ID。与 `ChromecastMappingCanvas.configurableControlIDs` 同值。
     var canvasControlID: String { rawValue }
 
-    /// 当前产品允许全部普通键配置，包含左、确定、右。
-    /// 历史豁免设置继续可读，但不得再次限制这三键。
+    /// 当前产品允许全部普通键配置，包含左、确定、右：这张表现在是空的，所以没有任何键被
+    /// 交给系统（`isSystemManaged` 恒为 false）。历史上左/右/确定 曾被列为系统占用，
+    /// 已放开；保留空表是为了让历史豁免设置继续可读，同时不再反过来限制这三键。
     static let systemReservedControls: Set<ChromecastRemoteControl> = []
 
     /// 该键此刻是否仍交给系统。主开关全放开；`exceptions` 逐颗放开（两者相加生效）。
