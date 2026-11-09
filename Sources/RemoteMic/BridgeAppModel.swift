@@ -8998,7 +8998,11 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 owner: .chromecast
             ) else { return false }
         }
-        guard drive.startEvents.contains(.release) else { return true }
+        guard drive.startEvents.contains(.release) else {
+            // 长按式：按下后**保持按住**，直到收音结束才松开（与豆包「长按模式」同构）。
+            AppLogger.shared.write("CHROMECAST VOICE fn_drive=hold phase=start_press")
+            return true
+        }
         // 点按式：延迟一个按下时长后松开，把「长按」变成一次点按。
         // 不这样做的话 Fn 修饰位会在整个会话期间被按住，用户此时打字会变成 Fn 组合键。
         AppLogger.shared.write(
@@ -9025,6 +9029,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             AppLogger.shared.write(
                 "CHROMECAST VOICE fn_drive=taps phase=stop_tap pressed=\(pressed)"
             )
+        } else {
+            AppLogger.shared.write("CHROMECAST VOICE fn_drive=hold phase=stop_release")
         }
         return releaseVoiceKeyIfNeeded(owner: .chromecast, forceSoftware: true)
     }

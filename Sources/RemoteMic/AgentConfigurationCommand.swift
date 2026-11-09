@@ -307,7 +307,13 @@ enum AgentConfigurationCommand {
         settings: AppSettings
     ) -> [RemoteCandidate] {
         settings.remoteDeviceProfiles.compactMap { profile in
-            guard profile.bluetoothIdentifier != nil || profile.hidFingerprint != nil else {
+            // 谷歌遥控器档案由 registerChromecastRemote() 创建，天生不带 bluetoothIdentifier /
+            // hidFingerprint——它走 ATVV 链路，不是「BLE 配对设备」，也没有 HID 指纹。
+            // 只按这两个标识过滤会把唯一一类私有适配器遥控器永远排除在外，
+            // 表现为 --agent-configure 恒返回 not_found/connected_remote。
+            let hasTransportIdentity = profile.bluetoothIdentifier != nil ||
+                profile.hidFingerprint != nil
+            guard hasTransportIdentity || profile.model.isChromecastRemote else {
                 return nil
             }
             return RemoteCandidate(

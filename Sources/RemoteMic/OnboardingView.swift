@@ -811,7 +811,9 @@ struct OnboardingView: View {
 
     private var availablePhysicalControlSources: [OnboardingControlSource] {
         visibleControlSources.filter {
-            [.xiaomiRemote, .siriRemote].contains($0)
+            // 谷歌遥控器是物理遥控器，必须出现在设备选择页；未编入私有包时
+            // visibleControlSources 已经把它滤掉，这里再列一次是安全的。
+            [.xiaomiRemote, .siriRemote, .chromecastRemote].contains($0)
         }
     }
 
@@ -4158,7 +4160,14 @@ struct OnboardingView: View {
 
     private func prepareForStep(_ step: OnboardingStep) {
         refreshPermissionStates()
-        if settings.onboardingControlSource == .chromecastRemote {
+        // 判据用「是否已注册过谷歌遥控器档案」：档案由 registerChromecastRemote() 写入，
+        // 运行时不会清；而 stagedVoiceToolBinding 在 voiceTest 之后会被消费清空（实测），
+        // 用它做判据会导致重新打开就退回设备选择页。
+        let chromecastRegistered = settings.remoteDeviceProfiles.contains {
+            $0.model.isChromecastRemote
+        }
+        if settings.onboardingControlSource == .chromecastRemote,
+           !chromecastRegistered {
             selectControlSource(.unselected)
             settings.setOnboardingStep(.remoteAvailability)
             return

@@ -552,7 +552,13 @@ enum OnboardingControlSourceVisibilityPolicy {
     static func visibleSources(
         _ sources: [OnboardingControlSource]
     ) -> [OnboardingControlSource] {
-        sources.filter { $0 != .chromecastRemote }
+        // 编入谷歌遥控器私有包时它必须在引导里可选：否则控制方式只剩小米，
+        // 拿着谷歌遥控器的人在 remoteAvailability 页无从选择（实测 2026-11-09）。
+        #if SAYALL_CHROMECAST_ENABLED
+        return sources
+        #else
+        return sources.filter { $0 != .chromecastRemote }
+        #endif
     }
 }
 
