@@ -61,6 +61,12 @@ final class KeyboardEventSuppressor {
     private static let knownNativeEvents = Set(RemoteButton.allCases.flatMap { $0.nativeEvents })
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
+    /// 我们自己 `tapEnable(false)` 之后的短暂窗口。窗口内收到的 `tapDisabledByUserInput`
+    /// 是这次主动停投递的回声，不是系统真的禁用（见 `handle()` 里的说明）。
+    private var selfDisableDeadline: TimeInterval = 0
+    /// 真正被系统禁用后、已提交 `tapEnable(true)` 的时刻。等下一个正常事件到达才能确认
+    /// 真的恢复了——`reenable_requested result=submitted` 只证明调用返回，不证明 tap 活着。
+    private var pendingReenableAt: TimeInterval?
     /// 最近 arm 过的事件（带过期时刻），仅用于诊断日志：只有与这些事件相关的
     /// 未命中才值得记录，避免被无关键盘输入淹没。
     private var recentArmed: [(event: RemoteNativeEvent, until: TimeInterval)] = []
@@ -128,6 +134,12 @@ final class KeyboardEventSuppressor {
         }
 
         hardwareModifierState.reset()
+        // `activate()` 内部是 disable → 接 RunLoop → enable：那次主动停投递会在 tap 线程上
+        // 回落一个 `tapDisabledByUserInput`。先把窗口打开，让 `handle()` 能把它标成
+        // origin=self_disable，而不是伪装成「系统把我们的 tap 禁用了」。
+        lock.lock()
+        selfDisableDeadline = uptime() + 2
+        lock.unlock()
         guard EventTapPort.activate(port: eventTap, source: runLoopSource) else {
             // 端口已在 WindowServer 侧登记，但没能接入 tap 线程：按启动失败处理并
             // 走同一条清理路径。绝不能留下一个已 enable 却无人承接的 tap。
@@ -164,6 +176,9 @@ final class KeyboardEventSuppressor {
         passedVolumeDowns.removeAll()
         passedVolumeRawReleases.removeAll()
         recentArmed.removeAll()
+        // `release()` 里的 `tapEnable(false)` 同样会回落一条 disabled 通知，标记窗口。
+        selfDisableDeadline = uptime() + 2
+        pendingReenableAt = nil
         lock.unlock()
         EventTapPort.release(port: port, source: source)
         isRunning = false
@@ -321,22 +336,57 @@ final class KeyboardEventSuppressor {
 
     func handle(type: CGEventType, event: CGEvent) -> Bool {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            logger("HID FILTER phase=disabled reason=\(type == .tapDisabledByTimeout ? "timeout" : "user_input") tap=session")
+            // 这条通知有两个来源，必须分开记，否则排查时必然误判：
+            //
+            // - **self_disable**：我们自己调 `CGEvent.tapEnable(tap:enable:false)` 的回声。
+            //   `EventTapPort.activate()` 每次启动都会先停投递再启用，`release()` 退出时也会停一次，
+            //   所以每跑一次 `start()`/`stop()` 必然各出现一条。2026-12-02 之前它一直伪装成
+            //   「系统禁用了 tap」，让人以为拦截层掉了。
+            // - **system**：真正被系统停掉（回调超时，或用户在辅助功能设置里关掉权限）。
+            //   这种必须看，因为此后原生事件会直通到别的 App。
+            //
+            // 判据用的是「距自己主动停投递多久」，不是「距启动多久」：退出时那条离启动很久，
+            // 只看启动时间会被误判成 system。
+            let now = uptime()
+            lock.lock()
+            let selfInflicted = now < selfDisableDeadline
+            let tap = eventTap
+            lock.unlock()
+            logger(
+                "HID FILTER phase=disabled "
+                    + "reason=\(type == .tapDisabledByTimeout ? "timeout" : "user_input") "
+                    + "origin=\(selfInflicted ? "self_disable" : "system") tap=session"
+            )
             // 禁用窗口里的事件不会送到这里，松开的 Fn 边沿可能就此丢失。若保留旧的
             // pressed，之后每个快捷键都会被强行加上 Fn，直到下一次真实按下 Fn。
             // 复位成 unobserved 后，只有新的真实边沿才能让快照的 Fn 重新被信任。
             hardwareModifierState.reset()
-            // 本回调在 tap 专用线程上执行，端口引用由主线程写入，必须加锁读取。
-            lock.lock()
-            let tap = eventTap
-            lock.unlock()
             if let tap {
+                // 自己停的那次，`activate()`/`release()` 已经会重新启用或不打算再启用，
+                // 这里再补一次 enable 是无害的幂等操作，保留以覆盖真正被系统禁用的情况。
                 CGEvent.tapEnable(tap: tap, enable: true)
-                logger("HID FILTER phase=reenable_requested result=submitted tap=session")
+                lock.lock()
+                if !selfInflicted { pendingReenableAt = now }
+                lock.unlock()
+                logger(
+                    "HID FILTER phase=reenable_requested result=submitted "
+                        + "origin=\(selfInflicted ? "self_disable" : "system") tap=session"
+                )
             } else {
                 logger("HID FILTER phase=reenable_requested result=unavailable tap=session")
             }
             return false
+        }
+        // 走到这里说明 tap 已在投递事件。若刚才为「被系统禁用」提交过恢复请求，这第一个
+        // 正常事件就是恢复成功的实证；没等到就一直不打印，别假装恢复了。
+        lock.lock()
+        let resumedFrom = pendingReenableAt
+        pendingReenableAt = nil
+        lock.unlock()
+        if let resumedFrom {
+            logger(
+                "HID FILTER phase=resumed after_ms=\(Int((uptime() - resumedFrom) * 1_000)) tap=session"
+            )
         }
         if event.getIntegerValueField(.eventSourceUserData) == KeyboardInjector.syntheticEventMarker {
             ShortcutSessionObservation.shared.observe(event, logger: logger)
