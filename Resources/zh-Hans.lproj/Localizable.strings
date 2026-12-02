@@ -821,7 +821,7 @@
 "onboarding.voice_tool.guide.select_step" = "请点击右侧步骤，查看对应设置说明。";
 "onboarding.voice_tool.guide.zoom" = "点击查看大图";
 "onboarding.voice_tool.guide.select_doubao" = "选择豆包输入法";
-"onboarding.voice_tool.guide.configure_doubao" = "设置豆包的 Fn 语音";
+"onboarding.voice_tool.guide.configure_doubao" = "设置豆包的 Fn 语音和麦克风";
 "onboarding.voice_tool.guide.select_weixin" = "选择微信输入法";
 "onboarding.voice_tool.guide.configure_weixin" = "设置微信输入法的 Fn 语音";
 "onboarding.voice_tool.guide.open_vokie" = "需要打开 Vokie";
@@ -1347,7 +1347,7 @@
 "statistics.transcripts.entry_count_one" = "%@ 条";
 "statistics.recordings.export_filename" = "回眸-%@.m4a";
 "onboarding.voice_tool.guide.screenshot.doubao_menu" = "在输入法菜单中选择豆包输入法，再打开设置。";
-"onboarding.voice_tool.guide.screenshot.doubao_settings" = "在语音输入中，将匹配模式的快捷键设为 Fn。图中为长按模式。开启全局唤起语音，并在麦克风选择中选择无线麦 SayAll 音频页所选的设备。图中旧设备名为 MiRemoteV 2ch，新安装显示 SayAll。";
+"onboarding.voice_tool.guide.screenshot.doubao_settings" = "在语音输入中，将匹配模式的快捷键设为 Fn。图中为长按模式。开启全局唤起语音，并在同一页的麦克风选择中选择无线麦 SayAll 音频页所选的设备：新安装选 SayAll；旧安装可能显示 MiRemoteV 2ch，图中为旧名称。";
 "onboarding.voice_tool.guide.screenshot.weixin_input_menu" = "在输入法菜单中选择微信输入法，再打开设置。";
 "onboarding.voice_tool.guide.screenshot.weixin_input_settings" = "在语音输入中开启按住说话，并将快捷键设为 Fn。";
 "onboarding.voice_tool.guide.screenshot.weixin_app_shortcuts" = "在微信设置的快捷键中，清除语音输入文字下按住和按下开始模式占用的 Fn 快捷键。";

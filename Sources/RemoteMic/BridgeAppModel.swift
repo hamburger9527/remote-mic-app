@@ -5742,7 +5742,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 appleRemoteVoiceDevices.remove(device)
                 siriRemoteFeature.setVoiceTouchSuppressed(false)
                 AppLogger.shared.write(
-                    "APPLE REMOTE VOICE phase=failed result=audio_output_unavailable route=MiRemoteV_2ch"
+                    "APPLE REMOTE VOICE phase=failed result=audio_output_unavailable route=virtual_audio device=\(virtualAudioDeviceLabel)"
                 )
                 recordPublicDiagnosticEvent(
                     operationID: operationID,
@@ -5805,7 +5805,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
         AppLogger.shared.write(
             "APPLE REMOTE VOICE phase=started result=triggered audio_capture=requested " +
-                "audio_source=apple_remote_microphone route=MiRemoteV_2ch"
+                "audio_source=apple_remote_microphone route=virtual_audio device=\(virtualAudioDeviceLabel)"
         )
         recordPublicDiagnosticEvent(
             operationID: operationID,
@@ -5959,7 +5959,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 AppLogger.shared.write(
                     "APPLE REMOTE VOICE phase=started result=retry_succeeded " +
                         "retry_attempt=\(attempt + 1) audio_source=apple_remote_microphone " +
-                        "route=MiRemoteV_2ch"
+                        "route=virtual_audio device=\(virtualAudioDeviceLabel)"
                 )
                 if let operationID = self.activeAppleRemoteVoiceOperationID {
                     self.recordPublicDiagnosticEvent(
@@ -6023,7 +6023,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             "APPLE REMOTE VOICE phase=completed result=\(released ? "stopped" : "release_failed") " +
                 "reason=\(reason) audio_batches=\(appleRemoteAudioBatchCount) " +
                 "audio_samples=\(appleRemoteAudioSampleCount) " +
-                "enqueue_failures=\(appleRemoteAudioEnqueueFailureCount) route=MiRemoteV_2ch"
+                "enqueue_failures=\(appleRemoteAudioEnqueueFailureCount) route=virtual_audio device=\(virtualAudioDeviceLabel)"
         )
         if let operationID = activeAppleRemoteVoiceOperationID {
             recordVoiceSessionCompletion(
@@ -6041,6 +6041,15 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         if !deferredDevices.isEmpty {
             deferredDevices.forEach { beginAppleRemoteVoice(for: $0) }
         }
+    }
+
+    /// 虚拟音频出口的真实设备标识（日志用）。
+    ///
+    /// 曾写死 `MiRemoteV_2ch`：驱动缺失时宿主会静默退化到裸 BlackHole 2ch，
+    /// 日志却仍报 MiRemoteV，把「豆包收不到声音」的根因盖了整整一轮排查。
+    /// 一律取 `audioOutput` 当前选中的设备 UID；没有设备就报 `none`。
+    private var virtualAudioDeviceLabel: String {
+        audioOutput.selectedDevice?.uid ?? "none"
     }
 
     private func receiveAppleRemoteAudio(_ samples: [Int16]) {
@@ -6074,7 +6083,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             loggedAppleRemoteAudioDevice = true
             AppLogger.shared.write(
                 "APPLE REMOTE AUDIO routed source=apple_remote_microphone " +
-                    "route=virtual_audio device=MiRemoteV_2ch accepted=\(accepted) " +
+                    "route=virtual_audio device=\(virtualAudioDeviceLabel) accepted=\(accepted) " +
                     "first_batch_samples=\(samples.count) " +
                     "pending_buffers=\(audioOutput.pendingVoiceBufferCountForDiagnostics)"
             )
@@ -9104,7 +9113,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         if outputReadyAtStart {
             guard ensureVirtualAudioOutputReady(reason: "chromecast_voice_start") else {
                 AppLogger.shared.write(
-                    "CHROMECAST VOICE phase=failed result=audio_output_unavailable route=MiRemoteV_2ch"
+                    "CHROMECAST VOICE phase=failed result=audio_output_unavailable route=virtual_audio device=\(virtualAudioDeviceLabel)"
                 )
                 recordPublicDiagnosticEvent(
                     operationID: operationID,
@@ -9203,7 +9212,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         )
         AppLogger.shared.write(
             "CHROMECAST VOICE phase=started result=triggered " +
-                "audio_source=chromecast_microphone route=MiRemoteV_2ch " +
+                "audio_source=chromecast_microphone route=virtual_audio device=\(virtualAudioDeviceLabel) " +
                 "mode=\(effectiveChromecastVoiceMode.rawValue)"
         )
     }
@@ -9291,7 +9300,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             "CHROMECAST VOICE phase=completed result=\(released ? "stopped" : "release_failed") " +
                 "reason=\(reason.logToken) audio_batches=\(chromecastAudioBatchCount) " +
                 "audio_samples=\(chromecastAudioSampleCount) " +
-                "enqueue_failures=\(chromecastAudioEnqueueFailureCount) route=MiRemoteV_2ch"
+                "enqueue_failures=\(chromecastAudioEnqueueFailureCount) route=virtual_audio device=\(virtualAudioDeviceLabel)"
         )
         if let operationID = activeChromecastVoiceOperationID {
             recordVoiceSessionCompletion(
@@ -9616,7 +9625,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             loggedChromecastAudioDevice = true
             AppLogger.shared.write(
                 "CHROMECAST AUDIO routed source=chromecast_microphone " +
-                    "route=virtual_audio device=MiRemoteV_2ch accepted=\(accepted) " +
+                    "route=virtual_audio device=\(virtualAudioDeviceLabel) accepted=\(accepted) " +
                     "first_batch_samples=\(samples.count)"
             )
         }
@@ -9643,7 +9652,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             loggedChromecastAudioDevice = true
             AppLogger.shared.write(
                 "CHROMECAST AUDIO routed source=chromecast_microphone " +
-                    "route=virtual_audio device=MiRemoteV_2ch accepted=\(failures == 0) " +
+                    "route=virtual_audio device=\(virtualAudioDeviceLabel) accepted=\(failures == 0) " +
                     "first_batch_samples=\(first.count)"
             )
         }

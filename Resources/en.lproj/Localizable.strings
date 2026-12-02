@@ -822,7 +822,7 @@
 "onboarding.voice_tool.guide.select_step" = "Click a step on the right to view its setup instructions.";
 "onboarding.voice_tool.guide.zoom" = "Click to enlarge";
 "onboarding.voice_tool.guide.select_doubao" = "Select Doubao";
-"onboarding.voice_tool.guide.configure_doubao" = "Set Fn as Doubao’s voice shortcut";
+"onboarding.voice_tool.guide.configure_doubao" = "Set Doubao’s Fn shortcut and microphone";
 "onboarding.voice_tool.guide.select_weixin" = "Select WeType";
 "onboarding.voice_tool.guide.configure_weixin" = "Set Fn as WeType’s voice shortcut";
 "onboarding.voice_tool.guide.open_vokie" = "Vokie needs to be open";
@@ -1348,7 +1348,7 @@
 "statistics.transcripts.entry_count_one" = "%@ entry";
 "statistics.recordings.export_filename" = "Reflections-%@.m4a";
 "onboarding.voice_tool.guide.screenshot.doubao_menu" = "In the input menu, choose Doubao (豆包输入法), then Settings (设置).";
-"onboarding.voice_tool.guide.screenshot.doubao_settings" = "In Voice Input (语音输入), set the matching mode’s shortcut to Fn. The image shows Hold mode (长按模式). Enable global voice input (全局唤起语音) and choose the same microphone (麦克风选择) as on SayAll’s audio page. The image shows the older MiRemoteV 2ch name; new installations show SayAll.";
+"onboarding.voice_tool.guide.screenshot.doubao_settings" = "In Voice Input (语音输入), set the matching mode’s shortcut to Fn. The image shows Hold mode (长按模式). Enable global voice input (全局唤起语音) and, on the same page, choose the microphone (麦克风选择) selected on SayAll’s audio page: choose SayAll for a new installation. Older installations may show MiRemoteV 2ch, as in the image.";
 "onboarding.voice_tool.guide.screenshot.weixin_input_menu" = "In the input menu, choose WeType (微信输入法), then Settings (设置).";
 "onboarding.voice_tool.guide.screenshot.weixin_input_settings" = "In Voice Input (语音输入), enable Hold to Talk (按住说话) and set its shortcut to Fn.";
 "onboarding.voice_tool.guide.screenshot.weixin_app_shortcuts" = "In WeChat Settings → Shortcuts (快捷键), clear any Fn shortcut under Voice Typing (语音输入文字), for both hold and press-to-start modes.";

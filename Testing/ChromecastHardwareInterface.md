@@ -381,7 +381,7 @@ HTT 交互模型）在真实硬件上全部可用。**它不等于语音链路�
 **当前生效的语音键模式可以在日志里直接读到**，每次开始收音都会带上：
 
 ```
-CHROMECAST VOICE phase=started result=triggered audio_source=chromecast_microphone route=MiRemoteV_2ch mode=toggle
+CHROMECAST VOICE phase=started result=triggered audio_source=chromecast_microphone route=virtual_audio device=MiRemoteV2ch_UID mode=toggle
 ```
 
 末段 `mode=` 就是运行时实际采用的模式（`toggle` / `hold`），与界面选择应当一致；不一致即为接线缺陷。
@@ -676,7 +676,7 @@ resolve、测试与 Release 构建；本机已持有私有包路径，不能替�
 | 远端是否在推音频（最关键） | `ATVV AUDIO notify count=… bytes=… total=… head=…`；被丢弃时为 `ATVV AUDIO dropped_phase=` |
 | 开始收音 | `CHROMECAST VOICE phase=started` |
 | 持续收音（不得有用户可见动作） | `CHROMECAST VOICE phase=sustain result=no_visible_change` |
-| 音频路由 | `CHROMECAST AUDIO routed source=chromecast_microphone route=virtual_audio device=MiRemoteV_2ch` |
+| 音频路由 | `CHROMECAST AUDIO routed source=chromecast_microphone route=virtual_audio device=<运行时设备 UID>`；`device=` 取 `audioOutput.selectedDevice?.uid`，正常为 `MiRemoteV2ch_UID`，退化为 `BlackHole2ch_UID` 即驱动没装 |
 | 结束与排空 | `CHROMECAST VOICE playback_stop phase=waiting_for_drain`、`CHROMECAST AUDIO playback_stop phase=completed result=drained` |
 | 结束原因 | `completion=normal`（hold 松键 / 第二次点按）、`completion=forced`（断连、取消、宿主关闭） |
 | 手势动作（最关键） | `ATVV VOICE gesture duration_ms=… action=latch\|stop\|debounced\|none mode=…` |

@@ -295,8 +295,13 @@ struct ChromecastIntegrationTests {
             contentsOf: root.appendingPathComponent("Sources/RemoteMic/BridgeAppModel.swift"),
             encoding: .utf8
         )
-        // 第一版只走遥控器麦克风到 MiRemoteV 2ch，不做混音、不回退电脑麦克风。
-        #expect(modelSource.contains("route=MiRemoteV_2ch"))
+        // 遥控器语音只走虚拟音频出口，不做混音、不回退电脑麦克风。
+        // 出口设备必须从运行时取：写死 MiRemoteV_2ch 会在驱动缺失、静默退化到
+        // 裸 BlackHole 时继续报 MiRemoteV，把根因盖住。
+        #expect(modelSource.contains("route=virtual_audio"))
+        #expect(modelSource.contains("virtualAudioDeviceLabel"))
+        #expect(!modelSource.contains("route=MiRemoteV_2ch"))
+        #expect(!modelSource.contains("device=MiRemoteV_2ch"))
         #expect(!modelSource.contains("chromecastAudioMixer"))
     }
 }
