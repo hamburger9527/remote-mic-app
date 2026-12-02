@@ -9377,9 +9377,21 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             return
         }
 
-        guard chromecastNativeKeyMapper.isPrepared else {
-            AppLogger.shared.write("CHROMECAST ACTION rejected reason=native_input_not_verified")
-            return
+        // 原生用法静音**不是**放行的前置条件（2026-12-02 改）。
+        //
+        // 旧逻辑在这里整键丢弃：`isPrepared` 为 false 时全部按键无动作。实测踩过一次事故——
+        // 蓝牙重连后系统没给这台遥控器注册 `IOHIDEventService`，包内静音校验因此永远失败，
+        // 于是所有映射静默失效，只有走 BLE/ATVV 的录音键正常，重启 App 也救不回来
+        // （日志 `HID NATIVE MAPPING phase=prepare result=pending reason=no_service`）。
+        //
+        // 现在设备由包以管理器级独占打开（`kIOHIDOptionsTypeSeizeDevice`），原生事件进不了系统
+        // （同期 `HID FILTER` 零命中为证）；没有 event service 时更是无从泄漏。
+        // 所以校验没通过只记录、不拦动作——「双动作」比「整键失效」好排查得多。
+        if !chromecastNativeKeyMapper.isPrepared, isPress {
+            AppLogger.shared.write(
+                "CHROMECAST ACTION continued reason=native_input_unverified "
+                    + "isolation=exclusive_open control=\(controlID)"
+            )
         }
         // 使用与画布、键位方案相同的保留策略；当前全部普通键可配置。
         if ChromecastRemoteControl.isSystemManaged(
