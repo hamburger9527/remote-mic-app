@@ -65,7 +65,7 @@ final class ShortcutSessionObservation {
             timestamp = event.timestamp
             type = event.type.rawValue
             code = event.type.rawValue == 14
-                ? Int64(NSEvent(cgEvent: event)?.data1 ?? -1)
+                ? Int64(SystemKeyEventDecoder.data1(from: event) ?? -1)
                 : event.getIntegerValueField(.keyboardEventKeycode)
         }
     }
@@ -113,13 +113,17 @@ final class ShortcutSessionObservation {
     func observe(_ event: CGEvent, logger: (String) -> Void) {
         guard event.getIntegerValueField(.eventSourceUserData) == KeyboardInjector.syntheticEventMarker else { return }
         let now = uptime()
+        // 解码一次并复用：这个方法由 `KeyboardEventSuppressor.handle` 在 event-tap 线程调用，
+        // systemDefined 的 data1 必须走 `SystemKeyEventDecoder` 的事件副本，否则 AppKit 会在
+        // 该线程上执行 Caps Lock 输入法转换（2026-11-12 崩溃的同一路径）。
+        let key = EventKey(event)
         lock.lock()
-        let match = pending.removeValue(forKey: EventKey(event))
+        let match = pending.removeValue(forKey: key)
         lock.unlock()
         let actualFlags = ShortcutEventSequence.diagnosticFlags(event.flags)
         let eventKind: String
         if event.type.rawValue == 14 {
-            let state = ((NSEvent(cgEvent: event)?.data1 ?? 0) >> 8) & 0xFF
+            let state = (key.code >> 8) & 0xFF
             eventKind = state == 0xA ? "system_key_down" : "system_key_up"
         } else {
             eventKind = event.type == .keyDown ? "key_down" : "key_up"
