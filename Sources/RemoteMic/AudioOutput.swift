@@ -1135,9 +1135,14 @@ final class VirtualAudioOutput {
     func playTestTone(completion: @escaping (Bool) -> Void) -> Bool {
         guard isReadyForTestTone else { return false }
         engineQueue.async { [weak self] in
+            // 测试音只用来验证通路，不并入语音会话的写点统计。
+            var toneStatistics = OutputWriteStatistics()
             guard let self,
                   let player = self.player,
-                  let buffer = self.makeBuffer(samples: TestToneGenerator.samples(sampleRate: self.sourceFormat.sampleRate))
+                  let buffer = self.makeBuffer(
+                      samples: TestToneGenerator.samples(sampleRate: self.sourceFormat.sampleRate),
+                      statistics: &toneStatistics
+                  )
             else {
                 DispatchQueue.main.async { completion(false) }
                 return
@@ -1160,7 +1165,20 @@ final class VirtualAudioOutput {
         flushPlayer()
     }
 
-    private func makeBuffer(samples: [Int16]) -> AVAudioPCMBuffer? {
+    /// 写点统计：直接回答「设备里到底收到了什么」。
+    ///
+    /// 之前整条链路的诊断都停在 `scheduledSamples` / `playedSamples`，那两个数只证明
+    /// 「有这么多帧被交给了播放器」，而 `makeBuffer` 在这里还会乘用户音量并硬限幅。
+    /// 用户把音量调到 100% 以上时，写进设备的内容可能已经被削平，日志里却看不出来。
+    struct OutputWriteStatistics: Equatable {
+        var writtenSamples = 0
+        var clippedSamples = 0
+    }
+
+    private func makeBuffer(
+        samples: [Int16],
+        statistics: inout OutputWriteStatistics
+    ) -> AVAudioPCMBuffer? {
         guard !samples.isEmpty,
               let buffer = AVAudioPCMBuffer(
                 pcmFormat: sourceFormat,
@@ -1170,10 +1188,19 @@ final class VirtualAudioOutput {
         else { return nil }
 
         // 唯一的用户音量作用点：所有遥控器链路都汇到这里；超出 ±1 直接限幅，避免削波溢出。
-        let scaled = VirtualAudioOutputLevelPolicy.scaled(samples, scale: currentOutputLevelScale)
-        for index in scaled.indices {
-            channel[index] = scaled[index]
+        // 直接写入缓冲区，避免每批再分配一个等长 [Float] 数组。
+        let scale = currentOutputLevelScale
+        for index in samples.indices {
+            let normalized = Float(samples[index]) / Float(Int16.max)
+            if VirtualAudioOutputLevelPolicy.isClipped(normalized, scale: scale) {
+                statistics.clippedSamples += 1
+            }
+            channel[index] = VirtualAudioOutputLevelPolicy.clampedSample(
+                normalized,
+                scale: scale
+            )
         }
+        statistics.writtenSamples += samples.count
         buffer.frameLength = AVAudioFrameCount(samples.count)
         return buffer
     }
@@ -1188,7 +1215,8 @@ final class VirtualAudioOutput {
             logRejectedWrite(reason: "playback_not_ready")
             return false
         }
-        guard let buffer = makeBuffer(samples: samples) else {
+        var writeStatistics = OutputWriteStatistics()
+        guard let buffer = makeBuffer(samples: samples, statistics: &writeStatistics) else {
             logRejectedWrite(reason: "buffer_creation_failed")
             return false
         }
@@ -1203,8 +1231,12 @@ final class VirtualAudioOutput {
         pendingVoiceSampleCount += sampleCount
         playbackCounters.scheduledBuffers += 1
         playbackCounters.scheduledSamples += sampleCount
+        playbackCounters.writtenSamples += writeStatistics.writtenSamples
+        playbackCounters.clippedSamples += writeStatistics.clippedSamples
         playbackCountersByDeliveryGeneration[deliveryGeneration, default: .init()].scheduledBuffers += 1
         playbackCountersByDeliveryGeneration[deliveryGeneration, default: .init()].scheduledSamples += sampleCount
+        playbackCountersByDeliveryGeneration[deliveryGeneration, default: .init()].writtenSamples += writeStatistics.writtenSamples
+        playbackCountersByDeliveryGeneration[deliveryGeneration, default: .init()].clippedSamples += writeStatistics.clippedSamples
         pendingByDeliveryGeneration[deliveryGeneration, default: .init()].buffers += 1
         pendingByDeliveryGeneration[deliveryGeneration, default: .init()].samples += sampleCount
         playbackLock.unlock()
@@ -1711,6 +1743,7 @@ final class VirtualAudioOutput {
             counters = playbackCounters
         }
         playbackLock.unlock()
+        let levelPercent = Int(outputLevelPercentSnapshot.rounded())
         return VirtualAudioOutputDiagnosticSnapshot(
             selectedDeviceKind: .classify(state.selectedDevice),
             actualDeviceKind: .classify(state.actualDevice),
@@ -1719,7 +1752,8 @@ final class VirtualAudioOutput {
             boundToSelectedDevice: boundToSelected,
             pendingBuffers: pendingBuffers,
             pendingSamples: pendingSamples,
-            counters: counters
+            counters: counters,
+            outputLevelPercent: levelPercent
         )
     }
 

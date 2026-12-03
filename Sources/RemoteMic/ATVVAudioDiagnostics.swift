@@ -429,6 +429,18 @@ final class ATVVAudioDiagnostics {
         let played = output.map { max(0, $0.counters.playedSamples - countersAtStart.playedSamples) }
         let scheduled = output.map { max(0, $0.counters.scheduledSamples - countersAtStart.scheduledSamples) }
         let interrupted = output.map { max(0, $0.counters.interruptedSamples - countersAtStart.interruptedSamples) }
+        // 写点回执：设备里实际收到的内容 = 原始样本 × 用户音量 / 100，再硬限幅。
+        // 上面所有电平字段都是增益前的，这一段是唯一能证明设备侧是否已被削平的记录。
+        let written = output.map { max(0, $0.counters.writtenSamples - countersAtStart.writtenSamples) }
+        let clipped = output.map { max(0, $0.counters.clippedSamples - countersAtStart.clippedSamples) }
+        let clippedPercent: String
+        if let written, written > 0, let clipped {
+            clippedPercent = String(format: "%.2f", Double(clipped) / Double(written) * 100)
+        } else {
+            clippedPercent = "unknown"
+        }
+        let levelPercent = output?.outputLevelPercent
+        let gainText = levelPercent.map { String(format: "%.2f", Double($0) / 100) } ?? "unknown"
         let attributionKnown = observed?.sessionIsolated == true
         let locallyFailed = (interrupted ?? 0) > 0 || enqueueFailures > 0 || droppedSamples > 0 ||
             startRejectionReason != "none" || softwareUpResult == "event_submit_failed"
@@ -491,6 +503,13 @@ final class ATVVAudioDiagnostics {
         fields.append("output_bound=\(output?.boundToSelectedDevice.map(String.init) ?? "unknown")")
         fields.append("output_selected=\(output?.selectedDeviceKind.rawValue ?? "unknown")")
         fields.append("output_actual=\(output?.actualDeviceKind.rawValue ?? "unknown")")
+        fields.append(
+            "output_level_percent=\(levelPercent.map(String.init) ?? "unknown") " +
+                "output_write_gain=\(gainText) " +
+                "output_written_samples=\(token(written)) " +
+                "output_clipped_samples=\(token(clipped)) " +
+                "output_clipped_pct=\(clippedPercent)"
+        )
         fields.append("output_queue_max_wait_ms=\(observed.map { String($0.maxQueueWaitMilliseconds) } ?? "unknown")")
         fields.append("observed_fn_down_to_first_pcm_ms=\(interval(observedFnDownAt, firstPCMAt))")
         fields.append("observed_fn_up_to_last_playback_ms=\(interval(fnUp, observed?.lastPlayedAt))")
