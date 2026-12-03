@@ -966,6 +966,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     private var chromecastAudioBatchCount = 0
     private var chromecastAudioSampleCount = 0
     private var chromecastAudioEnqueueFailureCount = 0
+    /// 会话起点的写点计数，用来把结束日志里的值换算成「本场增量」。
+    private var chromecastVoiceCountersAtStart = VirtualAudioPlaybackCounters()
     private var loggedChromecastInactiveAudioDrop = false
     private var loggedChromecastAudioDevice = false
     /// 设置页展示用。私有包缺失时恒为 `.unavailable`，界面据此隐藏整块内容。
@@ -9169,6 +9171,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         chromecastAudioBatchCount = 0
         chromecastAudioSampleCount = 0
         chromecastAudioEnqueueFailureCount = 0
+        chromecastVoiceCountersAtStart = audioOutput.diagnosticSnapshot(
+            deliveryGeneration: voiceAudioDeliveryGeneration
+        ).counters
         loggedChromecastInactiveAudioDrop = false
         loggedChromecastAudioDevice = false
         chromecastAudioPrerollOpenedAt = ProcessInfo.processInfo.systemUptime
@@ -9359,11 +9364,29 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 "played_buffers=\(outputAfterStop.counters.playedBuffers) " +
                 "interrupted_buffers=\(outputAfterStop.counters.interruptedBuffers)"
         )
+        // 写点回执：设备里实际收到的内容 = 原始样本 × 用户音量 / 100，再硬限幅。
+        // 上面 audio_samples 是「送进队列」的量，看不出设备侧是否已被削平；
+        // 音量调过 100% 时只有这个比例能证明信号已失真。
+        let writtenDelta = max(
+            0,
+            outputAfterStop.counters.writtenSamples - chromecastVoiceCountersAtStart.writtenSamples
+        )
+        let clippedDelta = max(
+            0,
+            outputAfterStop.counters.clippedSamples - chromecastVoiceCountersAtStart.clippedSamples
+        )
+        let clippedPercentText = writtenDelta > 0
+            ? String(format: "%.2f", Double(clippedDelta) / Double(writtenDelta) * 100)
+            : "unknown"
         AppLogger.shared.write(
             "CHROMECAST VOICE phase=completed result=\(released ? "stopped" : "release_failed") " +
                 "reason=\(reason.logToken) audio_batches=\(chromecastAudioBatchCount) " +
                 "audio_samples=\(chromecastAudioSampleCount) " +
-                "enqueue_failures=\(chromecastAudioEnqueueFailureCount) route=virtual_audio device=\(virtualAudioDeviceLabel)"
+                "enqueue_failures=\(chromecastAudioEnqueueFailureCount) route=virtual_audio " +
+                "device=\(virtualAudioDeviceLabel) " +
+                "output_level_percent=\(outputAfterStop.outputLevelPercent) " +
+                "output_written_samples=\(writtenDelta) " +
+                "output_clipped_samples=\(clippedDelta) output_clipped_pct=\(clippedPercentText)"
         )
         if let operationID = activeChromecastVoiceOperationID {
             recordVoiceSessionCompletion(
